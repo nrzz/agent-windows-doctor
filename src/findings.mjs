@@ -358,7 +358,7 @@ function copilotFindings(facts) {
   const s = facts.shells.copilot;
   if (s && s.state === "missing") {
     out.push(f("copilot.powershell-not-on-path", "error", "Neither pwsh.exe nor powershell.exe is on PATH, and Copilot CLI starts the powershell tool through PATH.", {
-      effect: 'The tool answers: PowerShell is not available. Tried "pwsh.exe", "powershell.exe". ... spawn pwsh.exe ENOENT; powershell.exe: Error: spawn powershell.exe ENOENT (put to Copilot CLI 1.0.98). The tool is still listed to the model.',
+      effect: 'The tool answers: PowerShell is not available. Tried "pwsh.exe", "powershell.exe". ... Errors: pwsh.exe: Error: pwsh.exe was not found; powershell.exe: Error: powershell.exe was not found (put to Copilot CLI 1.0.115 and later; 1.0.114 and earlier said "spawn pwsh.exe ENOENT" and "spawn powershell.exe ENOENT" there). The tool is still listed to the model.',
       fix: "Put C:\\Windows\\System32\\WindowsPowerShell\\v1.0 on PATH, then open a new terminal.",
     }));
   }

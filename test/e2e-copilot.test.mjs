@@ -14,7 +14,7 @@ import { makeSys } from "../src/sys.mjs";
 import { collectMachine } from "../src/machine.mjs";
 import { shellFor } from "../src/shells.mjs";
 import { discoverGitBash } from "../src/gitbash.mjs";
-import { findAgents } from "../src/inventory.mjs";
+import { findAgents, compareVersions } from "../src/inventory.mjs";
 import * as W from "../src/winpath.mjs";
 
 const SKIP = IS_WIN ? await skipReason(copilot) : "the Copilot CLI checks of Windows run on Windows only";
@@ -69,6 +69,7 @@ test("the powershell tool: pwsh.exe when PATH has one, else powershell.exe (Wind
   fs.copyFileSync(POWERSHELL_51, path.join(pf, "PowerShell", "7", "pwsh.exe"));
   const rows = [
     { id: "no pwsh anywhere", pathOpts: { only: plainWindowsPath() }, env: {}, program: /"?powershell\.exe"? -NoProfile -NoLogo -NonInteractive -Command/i, major: "5", predicted: "powershell.exe" },
+    { id: "only a pwsh.exe on PATH, no powershell.exe", pathOpts: { only: [path.win32.join(SYSTEM, "System32"), SYSTEM, path.dirname(process.execPath), ps7.dir] }, env: {}, program: /"?pwsh\.exe"? -NoProfile -NoLogo -NonInteractive -Command/i, major: "5", predicted: ps7.file },
     { id: "a pwsh.exe on PATH", pathOpts: { only: plainWindowsPath(), first: [ps7.dir] }, env: {}, program: /"?pwsh\.exe"? -NoProfile -NoLogo -NonInteractive -Command/i, major: "5", predicted: ps7.file },
     { id: "a pwsh.exe only in ProgramFiles, off PATH", pathOpts: { only: plainWindowsPath() }, env: { ProgramFiles: pf, ProgramW6432: pf }, program: /"?powershell\.exe"? -NoProfile -NoLogo -NonInteractive -Command/i, major: "5", predicted: "powershell.exe" },
   ];
@@ -100,8 +101,10 @@ test("with neither pwsh.exe nor powershell.exe on PATH the powershell tool is st
   assert.ok(run.tools.includes("powershell"), "the tool is listed");
   assert.match(run.text, /PowerShell is not available\. Tried "pwsh\.exe", "powershell\.exe"\./);
   assert.match(run.text, /Install PowerShell from https:\/\/aka\.ms\/powershell/);
-  assert.match(run.text, /spawn pwsh\.exe ENOENT/);
-  assert.match(run.text, /spawn powershell\.exe ENOENT/);
+  // the two errors: "spawn <name> ENOENT" up to Copilot CLI 1.0.114, "<name> was not found" from 1.0.115 (the choice of the shell did not change)
+  const spawnError = compareVersions(NUMBER, "1.0.115") < 0;
+  assert.match(run.text, spawnError ? /spawn pwsh\.exe ENOENT/ : /pwsh\.exe: Error: pwsh\.exe was not found/);
+  assert.match(run.text, spawnError ? /spawn powershell\.exe ENOENT/ : /powershell\.exe: Error: powershell\.exe was not found/);
   assert.equal(run.prediction.state, "missing", "the prediction says the shell is missing");
   t.diagnostic(`the answer on Copilot CLI ${NUMBER}: ${run.text.replace(/\s+/g, " ").slice(0, 300)}`);
 });

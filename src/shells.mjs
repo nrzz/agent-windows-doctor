@@ -72,7 +72,7 @@ export function shellFor(agent, { machine, cursor } = {}) {
       how: [
         pwsh ? "\"pwsh.exe\", the first name it tries, found on PATH" : "no pwsh.exe on PATH, so \"powershell.exe\", the second name it tries, found on PATH: Windows PowerShell 5.1 ran the tool, although the README of Copilot CLI asks for PowerShell 6 or newer",
         "a pwsh.exe that is only in %ProgramFiles%\\PowerShell\\7, off PATH, is not used",
-        path ? "the tool is listed to the model in every case; it answers with an error when neither name is on PATH" : "with neither name on PATH the tool answers: PowerShell is not available. Tried \"pwsh.exe\", \"powershell.exe\".",
+        path ? "the tool is listed to the model in every case; it answers with an error when neither name is on PATH" : "with neither name on PATH the tool answers: PowerShell is not available. Tried \"pwsh.exe\", \"powershell.exe\". ... (each name followed by \"was not found\" from Copilot CLI 1.0.115, by \"spawn <name> ENOENT\" up to 1.0.114)",
       ],
       basis: "verified",
     };

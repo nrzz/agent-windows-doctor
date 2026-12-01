@@ -1,3 +1,3 @@
 // One place for the version; test/repo.test.mjs checks that package.json agrees with it.
-export const VERSION = "1.4.2";
+export const VERSION = "1.4.3";
 export const REPO_URL = "https://github.com/nrzz/agent-windows-doctor";

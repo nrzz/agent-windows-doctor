@@ -270,7 +270,7 @@ export const OTHER_PAGES = [
     id: "copilot.powershell-not-on-path", basis: "verified", title: "Copilot CLI finds neither pwsh.exe nor powershell.exe",
     means: "The powershell tool of Copilot CLI tries \"pwsh.exe\" and then \"powershell.exe\", by their bare names, through PATH.",
     does: [
-      'V: with neither on PATH the tool answered: Error: PowerShell is not available. Tried "pwsh.exe", "powershell.exe". Install PowerShell from https://aka.ms/powershell or ensure Windows PowerShell is available. Errors: pwsh.exe: Error: spawn pwsh.exe ENOENT; powershell.exe: Error: spawn powershell.exe ENOENT (Copilot CLI 1.0.98). The tool was listed to the model all the same.',
+      'V: with neither on PATH the tool answered: Error: PowerShell is not available. Tried "pwsh.exe", "powershell.exe". Install PowerShell from https://aka.ms/powershell or ensure Windows PowerShell is available. Errors: pwsh.exe: Error: pwsh.exe was not found; powershell.exe: Error: powershell.exe was not found (Copilot CLI 1.0.115, 1.0.116, 1.0.117 and 1.0.118; up to 1.0.114 the two errors read "spawn pwsh.exe ENOENT" and "spawn powershell.exe ENOENT", which is what 1.0.98 and 1.0.114 answered, and nothing else about the answer changed). The tool was listed to the model all the same.',
     ],
     fix: ["Put C:\\Windows\\System32\\WindowsPowerShell\\v1.0 on PATH, then open a new terminal."],
     issues: [COPILOT(2355, "Copilot CLI internal PowerShell tool fails to spawn pwsh.exe on Windows (ENOENT) (open)")],
@@ -279,8 +279,8 @@ export const OTHER_PAGES = [
     id: "copilot.pwsh-missing", basis: "verified", title: "Copilot CLI asks for PowerShell 6 or newer, and this machine has only Windows PowerShell 5.1",
     means: "The README of Copilot CLI lists \"(On Windows) PowerShell v6 or higher\" as a prerequisite. A Windows machine has Windows PowerShell 5.1 and no pwsh.exe until PowerShell 7 is installed.",
     does: [
-      'V: with no pwsh.exe anywhere, the powershell tool ran its command as "powershell.exe" -NoProfile -NoLogo -NonInteractive -Command ... and the shell said it was PowerShell 5.1 ($PSHOME was C:\\Windows\\System32\\WindowsPowerShell\\v1.0) (Copilot CLI 1.0.98).',
-      'V: with a pwsh.exe first on PATH it ran "pwsh.exe" -NoProfile -NoLogo -NonInteractive -Command ... (a copy of powershell.exe named pwsh.exe stood in for PowerShell 7); a pwsh.exe only in %ProgramFiles%\\PowerShell\\7, off PATH, was not used.',
+      'V: with no pwsh.exe anywhere, the powershell tool (Copilot CLI 1.0.98, 1.0.114, 1.0.115 and 1.0.118 alike) ran its command as "powershell.exe" -NoProfile -NoLogo -NonInteractive -Command ... and the shell said it was PowerShell 5.1 ($PSHOME was C:\\Windows\\System32\\WindowsPowerShell\\v1.0) (Copilot CLI 1.0.98).',
+      'V: with a pwsh.exe first on PATH it ran "pwsh.exe" -NoProfile -NoLogo -NonInteractive -Command ... (a copy of powershell.exe named pwsh.exe stood in for PowerShell 7); a pwsh.exe only in %ProgramFiles%\\PowerShell\\7, off PATH, was not used; with a pwsh.exe on PATH and no powershell.exe it ran "pwsh.exe" -NoProfile -NoLogo -NonInteractive -Command ..., and neither name was looked for in the project folder (1.0.114, 1.0.115 and 1.0.118).',
       "D: github/copilot-cli#411 \"Support Windows PowerShell 5.1\" (closed as not planned) and #2355 (open) report the tool failing for want of pwsh.exe.",
     ],
     fix: ["winget install Microsoft.PowerShell, then open a new terminal."],
