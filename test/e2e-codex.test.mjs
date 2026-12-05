@@ -15,7 +15,7 @@ import { collectMachine } from "../src/machine.mjs";
 import { shellFor } from "../src/shells.mjs";
 import { CODEX_FIXED } from "../src/psprobe.mjs";
 import { codexOnWindows, readCodexLayers, readSandboxLog } from "../src/codexwin.mjs";
-import { findAgents } from "../src/inventory.mjs";
+import { compareVersions, findAgents } from "../src/inventory.mjs";
 import * as W from "../src/winpath.mjs";
 
 const SKIP = IS_WIN ? await skipReason(codex) : "the Codex checks of Windows run on Windows only";
@@ -164,7 +164,8 @@ async function hookRun(name, { command, key = "command", extra = "", bypass = tr
   } finally { await api.close(); }
 }
 
-test("a hook that exits with 2 or 1 does not stop the command on Windows, a hook that prints a deny does; the model gets the reason", { skip: SKIP, timeout: 900000 }, async (t) => {
+test("a hook that exits with 1 does not stop the command on Windows (nor one that exits with 2 up to Codex CLI 0.173.0; from 0.174.0 it does), a hook that prints a deny does; the model gets the reason", { skip: SKIP, timeout: 900000 }, async (t) => {
+  const blocksOnExit2 = compareVersions(NUMBER, "0.174.0") >= 0;
   const out = {};
   for (const name of ["exit2", "exit1", "deny", "denyold"]) {
     const run = await hookRun(name, { label: `hook-${name}`.slice(0, 20), command: `node "${HOOK}" PreToolUse act` });
@@ -173,7 +174,10 @@ test("a hook that exits with 2 or 1 does not stop the command on Windows, a hook
     assert.equal(run.lines[0].input.tool_name, "Bash");
     assert.equal(run.lines[0].input.hook_event_name, "PreToolUse");
     out[name] = run.ran;
-    if (name === "exit2" || name === "exit1") assert.equal(run.ran, true, `${name}: the command ran, so the hook did not stop it`);
+    if (name === "exit2" && blocksOnExit2) {
+      assert.equal(run.ran, false, `${name}: from 0.174.0 the command did not run`);
+      assert.match(run.results, /Command blocked by PreToolUse hook: blocked-by-hook-stderr/, `${name}: ${run.results}`);
+    } else if (name === "exit2" || name === "exit1") assert.equal(run.ran, true, `${name}: the command ran, so the hook did not stop it`);
     else {
       assert.equal(run.ran, false, `${name}: the command did not run`);
       assert.match(run.results, /Command blocked by PreToolUse hook: (denied-by-json|blocked-by-old-json)/, `${name}: ${run.results}`);

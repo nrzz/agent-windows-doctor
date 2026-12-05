@@ -458,9 +458,12 @@ function codexHookFindings(facts) {
   const hooks = (facts.hooks.codex && facts.hooks.codex.entries) || [];
   if (!hooks.length) return out;
   const blocking = hooks.filter((h) => /^(PreToolUse|PermissionRequest|UserPromptSubmit)$/.test(h.event));
-  if (blocking.length) {
+  // Codex CLI 0.174.0 blocks on exit code 2 on Windows (0.173.0 and earlier did not): no note for the Codex that runs first when it is that new
+  const entries = (facts.inventory && facts.inventory.agents.codex && facts.inventory.agents.codex.entries) || [];
+  const codexVersion = ((entries.find((e) => e.runsFirst) || entries.find((e) => e.version)) || {}).version;
+  if (blocking.length && !(codexVersion && compareVersions(codexVersion, "0.174.0") >= 0)) {
     out.push(f("codex.hook-exit-2", "note", `${blocking.length} Codex hook${blocking.length === 1 ? "" : "s"} can block (${list(blocking.map((h) => `${h.event} in ${h.source}`), 2)}), and on Windows a hook that exits with code 2 does not.`, {
-      effect: "The documentation says exit code 2 blocks a PreToolUse call. Codex CLI 0.163.0 on Windows ran the command all the same, for exit codes 2 and 1: PowerShell turns the code into 1. A hook that prints JSON with permissionDecision deny (or decision block) on stdout and exits 0 did block (put to the binary).",
+      effect: "The documentation says exit code 2 blocks a PreToolUse call. Codex CLI 0.163.0 on Windows ran the command all the same, for exit codes 2 and 1: PowerShell turns the code into 1. A hook that prints JSON with permissionDecision deny (or decision block) on stdout and exits 0 did block (put to the binary). From Codex CLI 0.174.0 an exit code 2 blocks on Windows too (the stderr of the hook is the reason the model gets), and this note is not made for it; exit code 1 still does not block.",
       fix: "Block with JSON: {\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"...\"}} on stdout, and exit 0.",
     }));
   }

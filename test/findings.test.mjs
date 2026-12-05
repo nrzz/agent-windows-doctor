@@ -401,6 +401,12 @@ test("codex.hook-exit-2 and codex.hook-trust: the hooks Codex would run, and wha
   assert.equal(e.basis, "verified");
   assert.match(e.message, /1 Codex hook can block \(PreToolUse in C:\\Users\\me\\\.codex\\config\.toml\), and on Windows a hook that exits with code 2 does not/);
   assert.match(e.effect, /ran the command all the same, for exit codes 2 and 1.*permissionDecision deny/);
+  // Codex CLI 0.174.0 blocks on exit code 2 on Windows: no note for it, and the note of the older ones names that
+  assert.match(e.effect, /From Codex CLI 0\.174\.0 an exit code 2 blocks on Windows too/);
+  for (const [version, noted] of [["0.173.0", true], ["0.174.0", false], ["0.180.1", false]]) {
+    const m = collect(winMachine(withNpm({ texts: { [CODEX_CONFIG]: toml } }, ["codex"], { version })));
+    assert.equal(idsOf(m).includes("codex.hook-exit-2"), noted, `Codex CLI ${version}`);
+  }
   const t = find(f, "codex.hook-trust");
   assert.match(t.message, /2 Codex hooks \(PreToolUse in .*config\.toml; PostToolUse in .*config\.toml\) run only after you have reviewed and trusted them/);
   assert.match(t.effect, /did not run, and the command it guarded ran.*--dangerously-bypass-hook-trust/);

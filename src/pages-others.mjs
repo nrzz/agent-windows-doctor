@@ -209,9 +209,10 @@ export const OTHER_PAGES = [
   },
   {
     id: "codex.hook-exit-2", basis: "verified", title: "A Codex hook that exits with code 2 does not block on Windows",
-    means: "The documentation says exit code 2 blocks a PreToolUse call. Codex runs the hook through PowerShell on Windows, and PowerShell turns every non-zero exit code of the program into 1.",
+    means: "The documentation says exit code 2 blocks a PreToolUse call. Codex runs the hook through PowerShell on Windows, and PowerShell turned every non-zero exit code of the program into 1: so exit code 2 did not block up to Codex CLI 0.173.0.",
     does: [
-      "V: a PreToolUse hook that exited with code 2 and wrote to stderr did not stop the command: it ran and printed its output. Exit code 1 did not stop it either (Codex CLI 0.163.0).",
+      "V: a PreToolUse hook that exited with code 2 and wrote to stderr did not stop the command: it ran and printed its output. Exit code 1 did not stop it either (Codex CLI 0.163.0, and 0.172.0 and 0.173.0).",
+      "V: from Codex CLI 0.174.0 a hook that exited with code 2 and wrote to stderr stopped the command on Windows: the model got \"Command blocked by PreToolUse hook: <the stderr>\", and the command did not run. Exit code 1 still did not stop it (0.173.0 against 0.174.0, side by side).",
       "V: a hook that printed {\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"...\"}} and exited 0 stopped it, and so did {\"decision\":\"block\",\"reason\":\"...\"}: the model got \"Command blocked by PreToolUse hook: <reason>\".",
       "V: command_windows (and commandWindows) replaces command on Windows.",
       "D: the documentation: exit code 2 blocks a PreToolUse call, blocks a prompt on UserPromptSubmit, and the reason goes to stderr; it does not say which shell runs a hook on Windows.",
