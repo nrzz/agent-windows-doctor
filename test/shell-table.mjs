@@ -2,6 +2,7 @@
 // system), and the rows that stand for a claim of an explain page (test/claude-claims.mjs) are built on a real disk by test/e2e-claude.test.mjs and put
 // to the real claude binary through a fake Messages API, reading the tools of the first request. What a row expects is what the binary did when
 // claude-windows-doctor put the whole table to it (Claude Code 2.1.295 and 2.1.299 on Windows 11); the README's "What was verified, and how" says how.
+// The rows with an `older` were put to Claude Code 2.1.332, 2.1.333 and 2.1.337 here (their `expect` is the answer of 2.1.333 and later).
 //
 // A row:
 //   id, about     what it is
@@ -11,6 +12,7 @@
 //   settings      { user, project, local }: the settings files, as objects
 //   projectFiles  files made in the project folder, by their path in it
 //   defaultGit    "absent": only on a machine without Git at C:\Program Files\Git (the pretend machine has none); "present": only on one that has it
+//   older         { before, expect }: what a Claude Code older than `before` did instead (`expect` is for the newest Claude Code)
 //   expect        { tools: the shell tools of the first request, exit: the exit code of `claude -p`, how: how Git Bash was found }
 // Placeholders in strings: {root} the folder of the layouts, {work} the project folder, {g1} for {root}/g1 and so on for every layout
 // (with forward slashes; {g1:bs} is the same folder with backslashes).
@@ -40,6 +42,9 @@ const G1 = "{g1}/bin/bash.exe";
 const withBash = { CLAUDE_CODE_GIT_BASH_PATH: G1 };
 const row = (id, about, o) => ({ id, about, layouts: [], path: [], env: {}, settings: {}, projectFiles: [], ...o });
 const absent = { defaultGit: "absent" };
+// a relative or drive-relative value: Claude Code 2.1.332 and earlier looked it up from the project folder and took the file there; 2.1.333 and later refuse it
+const FIXED_ABSOLUTE_FROM = "2.1.333";
+const TAKEN_UNTIL_2_1_332 = { before: FIXED_ABSOLUTE_FROM, expect: via("variable") };
 
 export const ROWS = [
   // ---- no Git Bash, no variable
@@ -89,6 +94,12 @@ export const ROWS = [
   row("var-single-quotes", "in single quotes: ignored", { ...absent, layouts: ["g1"], env: { CLAUDE_CODE_GIT_BASH_PATH: "'{g1:bs}\\bin\\bash.exe'" }, expect: PS }),
   row("var-percent", "a %USERPROFILE% in the value is not expanded: ignored", { ...absent, env: { CLAUDE_CODE_GIT_BASH_PATH: "%USERPROFILE%\\Git\\bin\\bash.exe" }, expect: PS }),
   row("var-relative", "a relative path: looked up from the project folder, ignored", { ...absent, env: { CLAUDE_CODE_GIT_BASH_PATH: "bin\\bash.exe" }, expect: PS }),
+  row("var-relative-exists", "a relative path to a bash.exe that is in the project folder: taken up to 2.1.332 (looked up from the project folder), refused from 2.1.333 (\"not a fixed absolute path\")", { ...absent, projectFiles: ["bin/bash.exe"], env: { CLAUDE_CODE_GIT_BASH_PATH: "bin\\bash.exe" }, expect: PS, older: TAKEN_UNTIL_2_1_332 }),
+  row("var-relative-dot-exists", "the same written .\\bin\\bash.exe", { ...absent, projectFiles: ["bin/bash.exe"], env: { CLAUDE_CODE_GIT_BASH_PATH: ".\\bin\\bash.exe" }, expect: PS, older: TAKEN_UNTIL_2_1_332 }),
+  row("var-relative-forward-exists", "the same written bin/bash.exe", { ...absent, projectFiles: ["bin/bash.exe"], env: { CLAUDE_CODE_GIT_BASH_PATH: "bin/bash.exe" }, expect: PS, older: TAKEN_UNTIL_2_1_332 }),
+  row("var-bare-name-exists", "a bare bash.exe that is in the project folder", { ...absent, projectFiles: ["bash.exe"], env: { CLAUDE_CODE_GIT_BASH_PATH: "bash.exe" }, expect: PS, older: TAKEN_UNTIL_2_1_332 }),
+  row("var-drive-relative-exists", "a drive-relative C:bash.exe (the drive of the project folder) with the file in the project folder", { ...absent, projectFiles: ["bash.exe"], env: { CLAUDE_CODE_GIT_BASH_PATH: "{drive}bash.exe" }, expect: PS, older: TAKEN_UNTIL_2_1_332 }),
+  row("var-dotdot-absolute", "an absolute path with .. in it is taken, on every version", { layouts: ["g1"], env: { CLAUDE_CODE_GIT_BASH_PATH: "{g1}/bin/../bin/bash.exe" }, expect: via("variable") }),
   row("var-missing", "a file that is not there: ignored", { ...absent, env: { CLAUDE_CODE_GIT_BASH_PATH: "{g1}/nope/bash.exe" }, expect: PS }),
   row("var-empty", "an empty value is the same as not set", { ...absent, env: { CLAUDE_CODE_GIT_BASH_PATH: "" }, expect: PS }),
   row("var-invalid-then-path", "an invalid value falls back to the search: PATH finds Git Bash", { ...absent, layouts: ["g1"], path: ["{g1}/cmd"], env: { CLAUDE_CODE_GIT_BASH_PATH: "{g1}/nope/bash.exe" }, expect: via("where-git") }),

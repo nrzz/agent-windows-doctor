@@ -13,12 +13,13 @@ import { claude, skipReason } from "./agents.mjs";
 import { launch } from "./sandbox.mjs";
 import { CLAIMS, RESTATED } from "./claude-claims.mjs";
 import { EDITIONS, ROWS } from "./shell-table.mjs";
-import { envOf, pathDirsOf, rowFiles, settingsOf } from "./table-lib.mjs";
+import { envOf, expectOf, pathDirsOf, rowFiles, settingsOf } from "./table-lib.mjs";
 import { makeSys } from "../src/sys.mjs";
 import { discoverGitBash } from "../src/gitbash.mjs";
 import { effectivePolicy, parseExecutionPolicy } from "../src/facts.mjs";
 import { loadSettingsFiles, shellFacts } from "../src/claude-settings.mjs";
-import { FIXED_BASH, checkBashValue, expectedTools, predictShell } from "../src/claude-shell.mjs";
+import { FIXED_ABSOLUTE_FROM, FIXED_BASH, checkBashValue, expectedTools, predictShell } from "../src/claude-shell.mjs";
+import { compareVersions } from "../src/versions.mjs";
 import * as W from "../src/winpath.mjs";
 
 const SKIP = IS_WIN ? await skipReason(claude) : "the Claude Code checks of Windows run on Windows only";
@@ -82,8 +83,11 @@ async function probe(sb, env, { args = [] } = {}) {
 function predictOn(sb, runEnv) {
   const sys = makeSys({ env: { ...runEnv }, cwd: sb.work, home: runEnv.USERPROFILE || sb.home });
   const settings = loadSettingsFiles(sys, { project: sb.work, registry: false });
-  return predictShell(sys, { cwd: sb.work, facts: shellFacts(settings) });
+  return predictShell(sys, { cwd: sb.work, facts: shellFacts(settings), version: NUMBER });
 }
+
+// the words of the debug log for a variable it ignores: from 2.1.333 a missing file and a path that is not a fixed absolute one share a message
+const NOT_FOUND = () => (compareVersions(NUMBER, FIXED_ABSOLUTE_FROM) < 0 ? "not found; falling back to auto-detection" : "not found, or not a fixed absolute path; falling back to auto-detection");
 
 async function pool(items, limit, fn) {
   const results = new Array(items.length);
@@ -117,8 +121,9 @@ test("the restated rows: the binary lists the tools the table records, exits as 
   for (const { row, run, prediction } of outcomes) {
     const said = `${row.id}: ${row.about}`;
     const exit = run.r.code === 0 ? 0 : 1;
-    if (exit !== row.expect.exit) failures.push(`${said}: exit ${run.r.code}, the table says ${row.expect.exit} (${run.r.err.trim().split("\n")[0]})`);
-    if (JSON.stringify(run.shellTools) !== JSON.stringify(row.expect.tools)) failures.push(`${said}: the first request lists ${JSON.stringify(run.shellTools)}, the table says ${JSON.stringify(row.expect.tools)}`);
+    const expect = expectOf(row, NUMBER);
+    if (exit !== expect.exit) failures.push(`${said}: exit ${run.r.code}, the table says ${expect.exit} (${run.r.err.trim().split("\n")[0]})`);
+    if (JSON.stringify(run.shellTools) !== JSON.stringify(expect.tools)) failures.push(`${said}: the first request lists ${JSON.stringify(run.shellTools)}, the table says ${JSON.stringify(expect.tools)}`);
     if (JSON.stringify(expectedTools(prediction)) !== JSON.stringify(run.shellTools)) failures.push(`${said}: predictShell says ${JSON.stringify(expectedTools(prediction))}, the binary listed ${JSON.stringify(run.shellTools)}`);
     if ((prediction.fatal ? 1 : 0) !== exit) failures.push(`${said}: predictShell says exit ${prediction.fatal ? 1 : 0}, the binary exited ${run.r.code}`);
     if (run.r.code === 0) {
@@ -127,7 +132,7 @@ test("the restated rows: the binary lists the tools the table records, exits as 
       } else if (run.using) failures.push(`${said}: the binary took ${run.using}, the prediction found no Git Bash`);
       const step = prediction.gitBash.trail.find((s) => s.step === "variable");
       if (step && (step.state === "not-found" || step.state === "not-bash")) {
-        const want = step.state === "not-found" ? "not found; falling back to auto-detection" : "is not a bash/sh binary; falling back to auto-detection";
+        const want = step.state === "not-found" ? NOT_FOUND() : "is not a bash/sh binary; falling back to auto-detection";
         if (!run.warning || !run.warning.endsWith(want)) failures.push(`${said}: the debug log says ${JSON.stringify(run.warning)}, the prediction says the value ${step.state}`);
       } else if (step && step.state !== "valid" && run.warning) failures.push(`${said}: the binary warned about a variable that is ${step.state}: ${run.warning}`);
     }
@@ -209,9 +214,58 @@ test("the binary says why: a variable it ignores is named in the debug log with 
   assert.match(b.warning, /is not a bash\/sh binary; falling back to auto-detection$/);
   const missing = build({ layouts: ["g1"], env: { CLAUDE_CODE_GIT_BASH_PATH: "{g1}/nope/bash.exe" }, settings: {} }, "dbg-missing");
   const c = await probe(missing.sb, missing.env);
-  assert.match(c.warning, /not found; falling back to auto-detection$/);
+  assert.ok(c.warning.endsWith(NOT_FOUND()), `the debug log says ${JSON.stringify(c.warning)}, expected it to end in ${NOT_FOUND()}`);
   // the value is checked as written: the check of the tool says the same thing for the same value
   assert.equal(checkBashValue(path.join(bad.sb.root, "layouts", "g1", "git-bash.exe"), makeSys()).state, "not-bash");
+});
+
+test("the spellings of the variable that exist on disk: an absolute path as Windows says it is taken on every version; a relative or drive-relative one only up to 2.1.332 (the debug log then says \"not found, or not a fixed absolute path\")", { skip: SKIP, timeout: 900000 }, async (t) => {
+  const refusedNow = compareVersions(NUMBER, FIXED_ABSOLUTE_FROM) >= 0;
+  const kinds = [];
+  const make = (id, about, valueOf, { absolute, predict = true }) => kinds.push({ id, about, valueOf, absolute, predict });
+  const winOf = (p) => String(p).replace(/\//g, "\\");
+  make("abs-back", "absolute, back slashes", (g) => winOf(path.join(g, "bin", "bash.exe")), { absolute: true });
+  make("abs-fwd", "absolute, forward slashes", (g) => fwd(path.join(g, "bin", "bash.exe")), { absolute: true });
+  make("abs-dotdot", "absolute with .. in it", (g) => winOf(path.join(g, "bin", "x")) + "\\..\\bash.exe", { absolute: true });
+  make("extended", "extended \\\\?\\C:\\...", (g) => "\\\\?\\" + winOf(path.join(g, "bin", "bash.exe")), { absolute: true });
+  make("rooted", "rooted, no drive (\\Users\\...)", (g) => winOf(path.join(g, "bin", "bash.exe")).slice(2), { absolute: true, predict: false });
+  make("unc", "UNC (\\\\localhost\\C$\\...)", (g) => { const p = winOf(path.join(g, "bin", "bash.exe")); return `\\\\localhost\\${p[0]}$${p.slice(2)}`; }, { absolute: true, predict: false });
+  make("rel", "relative: bin\\bash.exe", () => "bin\\bash.exe", { absolute: false });
+  make("rel-dot", "relative: .\\bin\\bash.exe", () => ".\\bin\\bash.exe", { absolute: false });
+  make("rel-fwd", "relative: bin/bash.exe", () => "bin/bash.exe", { absolute: false });
+  make("bare", "a bare bash.exe", () => "bash.exe", { absolute: false });
+  make("rel-dotdot", "relative with ..", (g, work) => winOf(path.relative(work, path.join(g, "bin", "bash.exe"))), { absolute: false });
+  make("drive-rel", "drive-relative: C:bash.exe", (g, work) => `${work[0]}:bash.exe`, { absolute: false });
+  const failures = [];
+  const seen = [];
+  await pool(kinds, 4, async (k) => {
+    const sb = claude.sandbox(`sp-${k.id}`.slice(0, 18));
+    const g = path.join(sb.root, "layouts", "g1");
+    fs.mkdirSync(path.join(g, "bin"), { recursive: true });
+    fs.writeFileSync(path.join(g, "bin", "bash.exe"), "");
+    fs.mkdirSync(path.join(sb.work, "bin"), { recursive: true });
+    fs.writeFileSync(path.join(sb.work, "bin", "bash.exe"), "");
+    fs.writeFileSync(path.join(sb.work, "bash.exe"), "");
+    const value = k.valueOf(g, sb.work);
+    if (k.id === "unc" && !fs.existsSync(value)) { seen.push(`${k.id}: skipped (the administrative share is not reachable here)`); return; }
+    const run = await probe(sb, { CLAUDE_CODE_GIT_BASH_PATH: value, Path: SYSTEM_PATH, CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" });
+    const taken = !k.absolute && refusedNow ? false : true;
+    const said = `${k.about} (${value}) on Claude Code ${NUMBER}`;
+    if (run.r.code !== 0) { failures.push(`${said}: exit ${run.r.code}`); return; }
+    // a machine with Git at its usual place finds Git Bash there when the value is refused: then the tools do not tell, the file the binary took does
+    if (!HAS_DEFAULT_GIT && run.shellTools.includes("Bash") !== taken) failures.push(`${said}: the tools are ${JSON.stringify(run.shellTools)}, the value should be ${taken ? "taken" : "refused"}`);
+    if ((run.using === value) !== taken) failures.push(`${said}: the binary took ${JSON.stringify(run.using)}, the value should be ${taken ? "taken" : "refused"}`);
+    if (!taken && run.warning === null) failures.push(`${said}: no warning in the debug log`);
+    if (!taken && run.warning !== null && !run.warning.endsWith(NOT_FOUND())) failures.push(`${said}: the debug log says ${JSON.stringify(run.warning)}`);
+    if (taken && run.warning !== null) failures.push(`${said}: a value that was taken is warned about: ${run.warning}`);
+    if (k.predict) {
+      const prediction = predictOn(sb, run.r.env);
+      if (Boolean(prediction.gitBash.how === "variable") !== taken) failures.push(`${said}: the prediction says Git Bash was ${prediction.gitBash.how === "variable" ? "" : "not "}taken from the variable`);
+    }
+    seen.push(`${k.id}: ${taken ? "taken" : "refused"}`);
+  });
+  t.diagnostic(`on Claude Code ${NUMBER}: ${seen.sort().join("; ")}`);
+  assert.deepEqual(failures, []);
 });
 
 // ---- what Claude Code does about the platform ----------------------------------------------------------------------------------------

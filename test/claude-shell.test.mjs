@@ -27,6 +27,18 @@ test("the prediction equals what the binary did, in every row of the table, on a
   assert.ok(checked > ROWS.length, `${checked} runs of ${ROWS.length} rows`);
 });
 
+test("the rows that differ by version: Claude Code 2.1.332 and earlier took a relative path that exists in the project folder, 2.1.333 and later refuse it", () => {
+  const older = ROWS.filter((r) => r.older);
+  assert.ok(older.length >= 5, `${older.length} rows with an older answer`);
+  for (const row of older) {
+    for (const [version, want] of [["2.1.332", row.older.expect], ["2.1.299", row.older.expect], ["2.1.333", row.expect], ["2.1.337", row.expect], [undefined, row.expect]]) {
+      const p = predictFor(machineFor(row, { defaultGit: false }), undefined, version);
+      assert.deepEqual(expectedTools(p), want.tools, `${row.id} on Claude Code ${version || "(no version: the newest)"}: the tools`);
+      assert.equal(p.gitBash.how, want.how, `${row.id} on ${version}: how Git Bash was found`);
+    }
+  }
+});
+
 test("the table: ids are unique, a row without a mark on the default Git gives the same answer on both kinds of machine, and the marked rows are the ones that differ", () => {
   const ids = ROWS.map((r) => r.id);
   assert.equal(new Set(ids).size, ids.length);
@@ -63,6 +75,20 @@ test("checkBashValue: the names, quote marks, an unexpanded %VAR%, a relative pa
   assert.match(checkBashValue("%USERPROFILE%\\Git\\bin\\bash.exe", sys).hint, /not expanded/);
   assert.equal(checkBashValue("bin\\bash.exe", sys).state, "not-found");
   assert.match(checkBashValue("bin\\bash.exe", sys).hint, /not an absolute path/);
+  assert.match(checkBashValue("bin\\bash.exe", sys).hint, /from Claude Code 2\.1\.333 a relative path is refused/, "no version: the check of the newest");
+  // up to 2.1.332 a relative value was looked up from the project folder; from 2.1.333 it is refused whether or not the file is there
+  const proj = fakeMachine({ files: ["C:\\work\\proj\\bin\\bash.exe", "C:\\work\\proj\\bash.exe", "D:\\bash.exe"] });
+  const cwd = "C:\\work\\proj";
+  for (const v of ["bin\\bash.exe", ".\\bin\\bash.exe", "bin/bash.exe", "bash.exe", "C:bash.exe", "C:bin\\bash.exe", "..\\proj\\bash.exe"]) {
+    assert.equal(checkBashValue(v, proj, { cwd, version: "2.1.332" }).state, "valid", `${v} on 2.1.332`);
+    assert.equal(checkBashValue(v, proj, { cwd, version: "2.1.333" }).state, "not-found", `${v} on 2.1.333`);
+    assert.equal(checkBashValue(v, proj, { cwd, version: "2.1.337" }).state, "not-found", `${v} on 2.1.337`);
+    assert.equal(checkBashValue(v, proj, { cwd }).state, "not-found", `${v}, version not known`);
+  }
+  assert.equal(checkBashValue("D:bash.exe", proj, { cwd, version: "2.1.332" }).state, "not-found", "a drive-relative value of another drive: the current folder of that drive is not known");
+  assert.equal(checkBashValue("bin\\nope.exe", proj, { cwd, version: "2.1.332" }).state, "not-bash");
+  assert.match(checkBashValue("nope\\bash.exe", proj, { cwd, version: "2.1.332" }).hint, /looked up from the folder Claude Code starts in/);
+  for (const v of ["C:\\work\\proj\\bin\\..\\bash.exe", "C:/work/proj/bash.exe"]) assert.equal(checkBashValue(v, proj, { cwd, version: "2.1.337" }).state, "valid", `${v}: an absolute path, as Windows says it`);
   assert.equal(checkBashValue("   ", sys).state, "unset");
   assert.equal(checkBashValue(undefined, sys).state, "unset");
 });

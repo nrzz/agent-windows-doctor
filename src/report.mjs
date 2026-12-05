@@ -32,7 +32,7 @@ function psLine(shell) {
 const stepText = (t) => {
   if (t.step === "variable") {
     if (t.state === "unset") return `${GIT_BASH_VAR}: not set`;
-    const note = t.state === "valid" ? "used" : t.state === "not-found" ? "ignored: no such file" : "ignored: not named bash.exe, sh.exe, bash or sh";
+    const note = t.state === "valid" ? "used" : t.state === "not-found" ? (/not an absolute path; from Claude Code/.test(t.hint || "") ? "ignored: not an absolute path" : "ignored: no such file") : "ignored: not named bash.exe, sh.exe, bash or sh";
     return `${GIT_BASH_VAR}: ${t.value} (${t.source}): ${note}`;
   }
   if (t.step === "program-files" || t.step === "program-files-x86") return `${t.path}: ${t.exists ? "found" : "not there"}`;

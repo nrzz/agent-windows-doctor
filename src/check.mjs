@@ -57,7 +57,10 @@ export function collectWindows(sys, { project, userEnv, agents = AGENT_IDS, expl
   const shells = {};
   const claude = {};
   if (sel.includes("claude")) {
-    const shell = predictShell(sys, { cwd, facts: settingsFacts });
+    // the Claude Code that runs first from a terminal (a relative CLAUDE_CODE_GIT_BASH_PATH is read differently before 2.1.333)
+    const claudeEntries = inventory.agents.claude.entries;
+    const version = ((claudeEntries.find((e) => e.runsFirst) || claudeEntries.find((e) => e.version)) || {}).version || undefined;
+    const shell = predictShell(sys, { cwd, facts: settingsFacts, version });
     shells.claude = shell;
     const respect = parseSwitch(resolveVariable(RESPECT_VAR, { processValue: sys.getEnv(RESPECT_VAR), facts: settingsFacts }).value) === true;
     Object.assign(claude, {

@@ -4,7 +4,7 @@
 export const CLAIMS = {
   "claude.no-shell-tool": ["no-git-ps-0", "no-git-settings-project-0", "default-git-ps-0"],
   "claude.git-bash-not-found": ["no-git", "path-cmd", "path-mingw64", "path-order-mingw-first", "path-order-cmd-first", "path-git-in-cwd", "default-git-mingw-first"],
-  "claude.git-bash-path-ignored": ["var-forward", "var-backslash", "var-path-with-space", "var-git-bash-exe", "var-double-quotes", "var-percent", "var-relative", "var-missing", "var-empty", "var-invalid-then-path", "var-wins-over-path", "var-rescues-mingw"],
+  "claude.git-bash-path-ignored": ["var-forward", "var-backslash", "var-path-with-space", "var-git-bash-exe", "var-double-quotes", "var-percent", "var-relative", "var-relative-exists", "var-relative-dot-exists", "var-relative-forward-exists", "var-bare-name-exists", "var-drive-relative-exists", "var-missing", "var-empty", "var-invalid-then-path", "var-wins-over-path", "var-rescues-mingw"],
   "claude.git-bash-path-project-settings": ["var-in-user-settings", "var-in-project-settings", "var-in-local-settings", "prec-project1-local0"],
   "claude.powershell-variable-unread": ["no-git-ps-1", "no-git-ps-off-No", "no-git-ps-on-1", "no-git-ps-unread-2", "bash-ps-unset", "bash-ps-1", "bash-ps-0", "bash-ps-off", "bash-ps-2"],
   "claude.wsl-bash-on-path": ["no-git"],

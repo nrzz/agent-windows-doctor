@@ -296,10 +296,10 @@ export async function runClaude(sys, { binary, world, facts }) {
 }
 
 /** Claude Code: runs the binary and compares what it listed with the prediction for the same run. */
-export async function proveClaude(sys, { binary, world, facts, runner = runClaude }) {
+export async function proveClaude(sys, { binary, world, facts, version, runner = runClaude }) {
   const run = await runner(sys, { binary, world, facts });
   if (!run.ran) return { ok: false, error: run.error };
-  const prediction = predictShell(sys, { cwd: run.cwd, facts });
+  const prediction = predictShell(sys, { cwd: run.cwd, facts, version });
   const predicted = { tools: expectedTools(prediction), exit: prediction.fatal ? 1 : 0, bash: prediction.gitBash.path, how: prediction.gitBash.how };
   const actual = { tools: run.shellTools, exit: run.exitCode === 0 ? 0 : 1, bash: run.using };
   const differences = [];
@@ -429,7 +429,7 @@ export async function liveAll(sys, { facts, paths = {}, runners = {}, tmpdir, ma
       const asked = injected ? { version: null, note: null } : await askVersion(sys, pick.path, world);
       const binary = { path: pick.path, version: pick.entry ? pick.entry.version : null, asked: asked.version, note: asked.note, source: pick.source };
       const r = id === "claude"
-        ? await proveClaude(sys, { binary: pick.path, world, facts: facts.claude.settingsFacts, runner: runners.claude })
+        ? await proveClaude(sys, { binary: pick.path, world, facts: facts.claude.settingsFacts, version: asked.version || binary.version || undefined, runner: runners.claude })
         : await proveShellOf(id, sys, { binary: pick.path, world, machine: facts.machine, runner: runners[id] });
       agents[id] = { ...r, binary };
       if (!r.ok || !r.proved) failed = true;

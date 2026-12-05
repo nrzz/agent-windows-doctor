@@ -123,7 +123,7 @@ function claudeFindings(facts) {
     }));
   }
   if (step && (step.state === "not-found" || step.state === "not-bash")) {
-    out.push(f("claude.git-bash-path-ignored", "warning", `${GIT_BASH_VAR} is "${step.value}" (${bashVar.source}), and Claude Code ignores it: ${step.state === "not-found" ? "there is no such file" : "the file is not named bash.exe, sh.exe, bash or sh"}.${step.hint ? ` ${step.hint[0].toUpperCase()}${step.hint.slice(1)}.` : ""}`, {
+    out.push(f("claude.git-bash-path-ignored", "warning", `${GIT_BASH_VAR} is "${step.value}" (${bashVar.source}), and Claude Code ignores it: ${step.state === "not-found" ? (/not an absolute path; from Claude Code/.test(step.hint || "") ? "it is not an absolute path" : "there is no such file") : "the file is not named bash.exe, sh.exe, bash or sh"}.${step.hint ? ` ${step.hint[0].toUpperCase()}${step.hint.slice(1)}.` : ""}`, {
       effect: `Claude Code looks for Git Bash as if the variable were not set${shell.gitBash.path ? `, and found ${shell.gitBash.path}` : ", and found none, so the Bash tool is not offered"}.`,
       fix: found ? `Point it at ${found}: setx ${GIT_BASH_VAR} "${found}", then open a new terminal.` : "Set it to the full path of bash.exe, or remove it.",
     }));

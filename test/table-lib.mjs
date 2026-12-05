@@ -5,6 +5,7 @@ import { LAYOUTS } from "./shell-table.mjs";
 import { fakeMachine, SYSTEM_FILES, SYSTEM_PATH } from "./machine.mjs";
 import { loadSettingsFiles, shellFacts } from "../src/claude-settings.mjs";
 import { FIXED_BASH, predictShell } from "../src/claude-shell.mjs";
+import { compareVersions } from "../src/versions.mjs";
 
 /** ctx: { root, work } with forward slashes. Fills {root}, {work}, {<layout>} and {<layout>:bs}; a value that starts with `bs:` has all its slashes turned into backslashes. */
 export function fill(text, ctx) {
@@ -13,6 +14,7 @@ export function fill(text, ctx) {
     let v;
     if (name === "root") v = ctx.root;
     else if (name === "work") v = ctx.work;
+    else if (name === "drive") v = String(ctx.work).slice(0, 2);
     else if (Object.prototype.hasOwnProperty.call(LAYOUTS, name)) v = `${ctx.root}/${name}`;
     else if (ctx.extra && Object.prototype.hasOwnProperty.call(ctx.extra, name)) v = ctx.extra[name];
     else return m;
@@ -71,7 +73,12 @@ export function machineFor(row, { defaultGit = false, ctx = CTX } = {}) {
 }
 
 /** The prediction for a machine, from its own settings files. */
-export function predictFor(sys, cwd = WORK) {
+export function predictFor(sys, cwd = WORK, version) {
   const settings = loadSettingsFiles(sys, { project: cwd });
-  return predictShell(sys, { cwd, facts: shellFacts(settings) });
+  return predictShell(sys, { cwd, facts: shellFacts(settings), version });
+}
+
+/** What a row expects of a Claude Code of this version (the newest when none is given). */
+export function expectOf(row, version) {
+  return row.older && version && compareVersions(version, row.older.before) < 0 ? row.older.expect : row.expect;
 }

@@ -7,7 +7,9 @@
 // What was seen:
 //   * Git Bash is looked for in this order, and the first hit wins:
 //       1. CLAUDE_CODE_GIT_BASH_PATH, when its file is named bash.exe, sh.exe, bash or sh (any case) and exists. Otherwise the value
-//          is ignored (the debug log says why) and the search goes on as if it were not set. The variable is read from the process
+//          is ignored (the debug log says why) and the search goes on as if it were not set. From Claude Code 2.1.333 the value must also
+//          be an absolute path as Windows says it (a relative or drive-relative path is refused without being looked up: "not found, or
+//          not a fixed absolute path"); up to 2.1.332 a relative path that exists in the project folder was taken. The variable is read from the process
 //          environment and from the `env` of the user settings, which wins over the process environment. The `env` of project and
 //          local settings is not used for it.
 //       2. C:\Program Files\Git\bin\bash.exe, then C:\Program Files (x86)\Git\bin\bash.exe, written out: %ProgramFiles% is not read.
@@ -23,6 +25,7 @@
 //   * defaultShell does not change the list: it is the shell for `!` commands typed in the input box.
 import * as W from "./winpath.mjs";
 import { wholeToolDeny } from "./claude-settings.mjs";
+import { compareVersions } from "./versions.mjs";
 
 export const GIT_BASH_VAR = "CLAUDE_CODE_GIT_BASH_PATH";
 export const PS_VAR = "CLAUDE_CODE_USE_POWERSHELL_TOOL";
@@ -73,16 +76,37 @@ export function resolveVariable(name, { processValue, facts }) {
   return { value: first.value, source: first.source, scope: first.scope, display: first.display, ignored, shadowed: candidates.slice(1).map((c) => ({ source: c.source, value: c.value })) };
 }
 
-/** What Claude Code makes of a CLAUDE_CODE_GIT_BASH_PATH value: { state: "unset" | "valid" | "not-found" | "not-bash", value, hint }. */
-export function checkBashValue(raw, sys) {
+/** The first Claude Code that refuses a relative or drive-relative CLAUDE_CODE_GIT_BASH_PATH without looking for the file (2.1.332 looked it up from the project folder). */
+export const FIXED_ABSOLUTE_FROM = "2.1.333";
+
+/** The file a relative value names, as Claude Code 2.1.332 and earlier looked it up: from the project folder (a drive-relative `C:bash.exe` only when the folder is on that drive). Null when it cannot be told. */
+function fromProjectFolder(value, cwd) {
+  if (!cwd) return null;
+  const drive = /^([A-Za-z]):(?![\\/])/.exec(value);
+  if (drive) return drive[1].toLowerCase() === String(cwd).slice(0, 1).toLowerCase() && /^[A-Za-z]:/.test(cwd) ? W.join(cwd, value.slice(2)) : null;
+  return W.join(cwd, value);
+}
+
+/**
+ * What Claude Code makes of a CLAUDE_CODE_GIT_BASH_PATH value: { state: "unset" | "valid" | "not-found" | "not-bash", value, hint }.
+ *   cwd      the folder Claude Code starts in (where a relative value was looked up before 2.1.333)
+ *   version  the Claude Code that will read it; unset or newer than 2.1.332 means the check of 2.1.333 and later: only an absolute path (as Windows says: `C:\x`, `C:/x`, `\x`, `\\host\share\x`, `\\?\C:\x`, with or without `..`) that exists
+ */
+export function checkBashValue(raw, sys, { cwd, version } = {}) {
   const value = String(raw === undefined || raw === null ? "" : raw).trim();
   if (!value) return { state: "unset", value: "", hint: null };
   const okName = BASH_NAMES.includes(W.basename(value).toLowerCase());
-  if (okName && sys.exists(value)) return { state: "valid", value, hint: null };
+  const absolute = W.isAbsolute(value);
+  const lookedUp = version && compareVersions(version, FIXED_ABSOLUTE_FROM) < 0;
+  if (okName && absolute && sys.exists(value)) return { state: "valid", value, hint: null };
+  if (okName && !absolute && lookedUp) {
+    const there = fromProjectFolder(value, cwd);
+    if (there && sys.exists(there)) return { state: "valid", value, hint: null };
+  }
   let hint = null;
   if (/^["'].*["']$/.test(value) || /["']$/.test(value)) hint = "the value has quote marks in it; write the path without quotes";
   else if (/%[^%]+%/.test(value)) hint = "the value has a %NAME% in it, which is not expanded (a REG_SZ value is taken as written); write the whole path";
-  else if (!W.isAbsolute(value)) hint = "the value is not an absolute path; it is looked up from the folder Claude Code starts in";
+  else if (!absolute) hint = lookedUp ? "the value is not an absolute path; it is looked up from the folder Claude Code starts in" : `the value is not an absolute path; from Claude Code ${FIXED_ABSOLUTE_FROM} a relative path is refused without looking for it ("not a fixed absolute path")`;
   else if (!okName) hint = "the file must be named bash.exe, sh.exe, bash or sh";
   return { state: okName ? "not-found" : "not-bash", value, hint };
 }
@@ -121,9 +145,9 @@ function firstUsable(lines, sys, cwd) {
  *   variable  the resolved CLAUDE_CODE_GIT_BASH_PATH (resolveVariable)
  *   cwd       the folder Claude Code starts in
  */
-export function findGitBash(sys, { variable, cwd }) {
+export function findGitBash(sys, { variable, cwd, version }) {
   const trail = [];
-  const check = checkBashValue(variable.value, sys);
+  const check = checkBashValue(variable.value, sys, { cwd, version });
   trail.push({ step: "variable", state: check.state, value: check.value, source: variable.source, hint: check.hint });
   if (check.state === "valid") return { path: check.value, how: "variable", trail, variable: check };
   FIXED_BASH.forEach((p, i) => {
@@ -186,10 +210,10 @@ export function findPowerShell(sys, { cwd }) {
  *   facts  shellFacts(...) of the settings files
  * Returns { gitBash, powershell, deny, fatal, tools, defaultShell, why }.
  */
-export function predictShell(sys, { cwd, facts }) {
+export function predictShell(sys, { cwd, facts, version }) {
   const bashVar = resolveVariable(GIT_BASH_VAR, { processValue: sys.getEnv(GIT_BASH_VAR), facts });
   const psVar = resolveVariable(PS_VAR, { processValue: sys.getEnv(PS_VAR), facts });
-  const gitBash = { ...findGitBash(sys, { variable: bashVar, cwd }), variableSource: bashVar };
+  const gitBash = { ...findGitBash(sys, { variable: bashVar, cwd, version }), variableSource: bashVar };
   const parsed = parseSwitch(psVar.value);
   const setting = parsed === undefined ? "unset" : parsed ? "on" : "off";
   const bashFound = gitBash.path !== null;
